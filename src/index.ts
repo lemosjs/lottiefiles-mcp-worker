@@ -1,55 +1,213 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { McpAgent } from "agents/mcp";
 import { z } from "zod";
+import { LottieApiClient } from "./api/LottieApiClient";
 
-// Define our MCP agent with tools
-export class MyMCP extends McpAgent {
+// Define our LottieFiles MCP agent with tools
+export class LottieFilesMCP extends McpAgent {
 	server = new McpServer({
-		name: "Authless Calculator",
+		name: "LottieFiles MCP Server",
 		version: "1.0.0",
 	});
 
-	async init() {
-		// Simple addition tool
-		this.server.tool("add", { a: z.number(), b: z.number() }, async ({ a, b }) => ({
-			content: [{ type: "text", text: String(a + b) }],
-		}));
+	private apiClient = new LottieApiClient();
 
-		// Calculator tool with multiple operations
+	async init() {
+		// Search animations tool
 		this.server.tool(
-			"calculate",
+			"search_animations",
+			"Search for Lottie animations by keywords, tags, and other criteria. Supports pagination.",
 			{
-				operation: z.enum(["add", "subtract", "multiply", "divide"]),
-				a: z.number(),
-				b: z.number(),
+				query: z
+					.string()
+					.describe(
+						"Search keywords that match animation names, descriptions, tags, etc."
+					),
+				page: z
+					.number()
+					.int()
+					.min(1)
+					.default(1)
+					.optional()
+					.describe("Page number, starting from 1"),
+				limit: z
+					.number()
+					.int()
+					.min(1)
+					.max(100)
+					.default(20)
+					.optional()
+					.describe("Number of items per page"),
 			},
-			async ({ operation, a, b }) => {
-				let result: number;
-				switch (operation) {
-					case "add":
-						result = a + b;
-						break;
-					case "subtract":
-						result = a - b;
-						break;
-					case "multiply":
-						result = a * b;
-						break;
-					case "divide":
-						if (b === 0)
-							return {
-								content: [
+			async ({ query, page, limit }) => {
+				try {
+					const animations = await this.apiClient.searchAnimations(
+						query,
+						page ?? 1,
+						limit ?? 20
+					);
+					return {
+						content: [
+							{
+								type: "text",
+								text: JSON.stringify(
 									{
-										type: "text",
-										text: "Error: Cannot divide by zero",
+										count: animations.length,
+										animations,
 									},
-								],
-							};
-						result = a / b;
-						break;
+									null,
+									2
+								),
+							},
+						],
+					};
+				} catch (error) {
+					return {
+						content: [
+							{
+								type: "text",
+								text: `Error: ${error instanceof Error ? error.message : "Unknown error"}`,
+							},
+						],
+					};
 				}
-				return { content: [{ type: "text", text: String(result) }] };
+			}
+		);
+
+		// Get animation details tool
+		this.server.tool(
+			"get_animation_details",
+			"Get detailed information about a specific Lottie animation, including animation data, preview images, and tags.",
+			{
+				id: z.string().describe("Unique identifier of the animation"),
 			},
+			async ({ id }) => {
+				try {
+					const details = await this.apiClient.getAnimationById(id);
+					return {
+						content: [
+							{
+								type: "text",
+								text: JSON.stringify(details, null, 2),
+							},
+						],
+					};
+				} catch (error) {
+					return {
+						content: [
+							{
+								type: "text",
+								text: `Error: ${error instanceof Error ? error.message : "Unknown error"}`,
+							},
+						],
+					};
+				}
+			}
+		);
+
+		// Get popular animations tool
+		this.server.tool(
+			"get_popular_animations",
+			"Get a list of currently popular Lottie animations.",
+			{
+				page: z
+					.number()
+					.int()
+					.min(1)
+					.default(1)
+					.optional()
+					.describe("Page number, starting from 1"),
+				limit: z
+					.number()
+					.int()
+					.min(1)
+					.max(100)
+					.default(20)
+					.optional()
+					.describe("Number of items per page"),
+			},
+			async ({ page, limit }) => {
+				try {
+					const popular = await this.apiClient.getPopularAnimations(
+						page ?? 1,
+						limit ?? 20
+					);
+					return {
+						content: [
+							{
+								type: "text",
+								text: JSON.stringify(
+									{
+										count: popular.length,
+										popular,
+									},
+									null,
+									2
+								),
+							},
+						],
+					};
+				} catch (error) {
+					return {
+						content: [
+							{
+								type: "text",
+								text: `Error: ${error instanceof Error ? error.message : "Unknown error"}`,
+							},
+						],
+					};
+				}
+			}
+		);
+
+		// Search animations by user tool
+		this.server.tool(
+			"search_animations_by_user",
+			"Search for Lottie animations created by a specific user.",
+			{
+				user: z.string().describe("Username to search for"),
+				page: z
+					.number()
+					.int()
+					.min(1)
+					.default(1)
+					.optional()
+					.describe("Page number, starting from 1"),
+				limit: z
+					.number()
+					.int()
+					.min(1)
+					.max(100)
+					.default(20)
+					.optional()
+					.describe("Number of items per page"),
+			},
+			async ({ user, page, limit }) => {
+				try {
+					const result = await this.apiClient.getAnimationByUser(
+						user,
+						page ?? 1,
+						limit ?? 20
+					);
+					return {
+						content: [
+							{
+								type: "text",
+								text: JSON.stringify(result, null, 2),
+							},
+						],
+					};
+				} catch (error) {
+					return {
+						content: [
+							{
+								type: "text",
+								text: `Error: ${error instanceof Error ? error.message : "Unknown error"}`,
+							},
+						],
+					};
+				}
+			}
 		);
 	}
 }
@@ -59,13 +217,15 @@ export default {
 		const url = new URL(request.url);
 
 		if (url.pathname === "/sse" || url.pathname === "/sse/message") {
-			return MyMCP.serveSSE("/sse").fetch(request, env, ctx);
+			return LottieFilesMCP.serveSSE("/sse").fetch(request, env, ctx);
 		}
 
 		if (url.pathname === "/mcp") {
-			return MyMCP.serve("/mcp").fetch(request, env, ctx);
+			return LottieFilesMCP.serve("/mcp").fetch(request, env, ctx);
 		}
 
-		return new Response("Not found", { status: 404 });
+		return new Response("LottieFiles MCP Server - Use /sse or /mcp endpoints", {
+			status: 200,
+		});
 	},
 };
