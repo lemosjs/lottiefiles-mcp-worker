@@ -1,50 +1,121 @@
-# Building a Remote MCP Server on Cloudflare (Without Auth)
+# LottieFiles MCP Server (Cloudflare Workers)
 
-This example allows you to deploy a remote MCP server that doesn't require authentication on Cloudflare Workers. 
+A remote MCP (Model Context Protocol) server that provides access to the LottieFiles API, deployed on Cloudflare Workers.
 
-## Get started: 
+## Features
 
-[![Deploy to Workers](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/cloudflare/ai/tree/main/demos/remote-mcp-authless)
+Search and discover Lottie animations through these MCP tools:
 
-This will deploy your MCP server to a URL like: `remote-mcp-server-authless.<your-account>.workers.dev/sse`
+| Tool | Description |
+|------|-------------|
+| `search_animations` | Search for animations by keywords, tags, and other criteria |
+| `get_animation_details` | Get detailed info about a specific animation |
+| `get_popular_animations` | Get currently trending animations |
+| `search_animations_by_user` | Find animations by a specific creator |
 
-Alternatively, you can use the command line below to get the remote MCP Server created on your local machine:
+## Getting Started
+
+### Local Development
+
 ```bash
-npm create cloudflare@latest -- my-mcp-server --template=cloudflare/ai/demos/remote-mcp-authless
+npm install
+npm run dev
 ```
 
-## Customizing your MCP Server
+The server will be available at `http://localhost:8787`
 
-To add your own [tools](https://developers.cloudflare.com/agents/model-context-protocol/tools/) to the MCP server, define each tool inside the `init()` method of `src/index.ts` using `this.server.tool(...)`. 
+### Deploy to Cloudflare
 
-## Connect to Cloudflare AI Playground
+```bash
+npm run deploy
+```
 
-You can connect to your MCP server from the Cloudflare AI Playground, which is a remote MCP client:
+This will deploy your MCP server to: `mcp-server-lottiefiles.<your-account>.workers.dev`
+
+## Endpoints
+
+| Endpoint | Transport | Description |
+|----------|-----------|-------------|
+| `/sse` | SSE | Server-Sent Events transport |
+| `/mcp` | HTTP | HTTP transport |
+
+## Connecting MCP Clients
+
+### Cloudflare AI Playground
 
 1. Go to https://playground.ai.cloudflare.com/
-2. Enter your deployed MCP server URL (`remote-mcp-server-authless.<your-account>.workers.dev/sse`)
-3. You can now use your MCP tools directly from the playground!
+2. Enter your MCP server URL: `mcp-server-lottiefiles.<your-account>.workers.dev/sse`
+3. Start using the LottieFiles tools!
 
-## Connect Claude Desktop to your MCP server
+### Claude Desktop
 
-You can also connect to your remote MCP server from local MCP clients, by using the [mcp-remote proxy](https://www.npmjs.com/package/mcp-remote). 
-
-To connect to your MCP server from Claude Desktop, follow [Anthropic's Quickstart](https://modelcontextprotocol.io/quickstart/user) and within Claude Desktop go to Settings > Developer > Edit Config.
-
-Update with this configuration:
+Add this to your Claude Desktop config (Settings > Developer > Edit Config):
 
 ```json
 {
   "mcpServers": {
-    "calculator": {
+    "lottiefiles": {
       "command": "npx",
       "args": [
         "mcp-remote",
-        "http://localhost:8787/sse"  // or remote-mcp-server-authless.your-account.workers.dev/sse
+        "http://localhost:8787/sse"
       ]
     }
   }
 }
 ```
 
-Restart Claude and you should see the tools become available. 
+For production, replace `http://localhost:8787/sse` with your deployed URL.
+
+### Claude Code
+
+```bash
+claude mcp add lottiefiles-remote --transport sse http://localhost:8787/sse
+```
+
+## Tool Usage Examples
+
+### Search Animations
+```json
+{
+  "tool": "search_animations",
+  "arguments": {
+    "query": "loading spinner",
+    "limit": 10
+  }
+}
+```
+
+### Get Animation Details
+```json
+{
+  "tool": "get_animation_details",
+  "arguments": {
+    "id": "animation-id-here"
+  }
+}
+```
+
+### Get Popular Animations
+```json
+{
+  "tool": "get_popular_animations",
+  "arguments": {
+    "limit": 20
+  }
+}
+```
+
+## Project Structure
+
+```
+src/
+  index.ts           # MCP server entry point with tool definitions
+  types.ts           # TypeScript interfaces
+  api/
+    LottieApiClient.ts  # LottieFiles API client
+```
+
+## License
+
+MIT
